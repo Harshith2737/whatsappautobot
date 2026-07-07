@@ -10,11 +10,12 @@ function defaultSettings() {
       { id: 'quick-thanks', label: 'Quick thanks', pattern: 'thanks', enabled: true },
       { id: 'running-late', label: 'Running late', pattern: 'running late', enabled: false },
     ],
-    contactToneProfiles: {
-      family: { label: 'Family', tone: 'warm and caring' },
-      work: { label: 'Work', tone: 'professional and concise' },
-    },
+    contactToneProfiles: [
+      { id: 'family', label: 'Family', tone: 'warm and caring', match: 'mom', matchType: 'contains' },
+      { id: 'work', label: 'Work', tone: 'professional and concise', match: 'work', matchType: 'contains' },
+    ],
     defaultTone: 'casual and friendly',
+    onboardingComplete: false,
   };
 }
 
@@ -25,16 +26,26 @@ function ensureSettingsFile() {
   }
 }
 
+function normalizeSettings(parsed = {}) {
+  const defaults = defaultSettings();
+  const contactToneProfiles = Array.isArray(parsed.contactToneProfiles)
+    ? parsed.contactToneProfiles
+    : Object.entries(parsed.contactToneProfiles || {}).map(([key, value]) => ({ id: key, label: value.label || key, tone: value.tone || defaults.defaultTone, match: value.match || key, matchType: value.matchType || 'contains' }));
+
+  return {
+    ...defaults,
+    ...parsed,
+    autoSendRules: Array.isArray(parsed.autoSendRules) ? parsed.autoSendRules : defaults.autoSendRules,
+    contactToneProfiles,
+    defaultTone: parsed.defaultTone || defaults.defaultTone,
+  };
+}
+
 function loadSettings() {
   ensureSettingsFile();
   const raw = fs.readFileSync(SETTINGS_PATH, 'utf8');
   const parsed = JSON.parse(raw);
-  return {
-    ...defaultSettings(),
-    ...parsed,
-    autoSendRules: Array.isArray(parsed.autoSendRules) ? parsed.autoSendRules : defaultSettings().autoSendRules,
-    contactToneProfiles: parsed.contactToneProfiles || defaultSettings().contactToneProfiles,
-  };
+  return normalizeSettings(parsed);
 }
 
 function saveSettings(settings) {
@@ -45,13 +56,18 @@ function saveSettings(settings) {
 function getToneProfile(contact, settings = loadSettings()) {
   const contactId = String(contact?.contactId || '').toLowerCase();
   const contactName = String(contact?.contactName || '').toLowerCase();
+  const profiles = Array.isArray(settings.contactToneProfiles) ? settings.contactToneProfiles : [];
 
-  if (contactId.includes('family') || contactName.includes('mom') || contactName.includes('dad') || contactName.includes('sister') || contactName.includes('brother')) {
-    return settings.contactToneProfiles.family || { label: 'Family', tone: settings.defaultTone };
-  }
+  for (const profile of profiles) {
+    const matchValue = String(profile.match || '').toLowerCase();
+    const matchType = profile.matchType || 'contains';
+    const matches = matchType === 'exact'
+      ? (contactId === matchValue || contactName === matchValue)
+      : (contactId.includes(matchValue) || contactName.includes(matchValue));
 
-  if (contactId.includes('work') || contactName.includes('work') || contactName.includes('office') || contactName.includes('boss')) {
-    return settings.contactToneProfiles.work || { label: 'Work', tone: settings.defaultTone };
+    if (matches) {
+      return profile;
+    }
   }
 
   return { label: 'Default', tone: settings.defaultTone };
@@ -60,12 +76,13 @@ function getToneProfile(contact, settings = loadSettings()) {
 function shouldAutoSend({ incomingMessage }, settings = loadSettings()) {
   if (!settings.autoSendEnabled) return false;
   const message = String(incomingMessage || '').toLowerCase();
-  return settings.autoSendRules.some((rule) => rule.enabled && message.includes(String(rule.pattern || '').toLowerCase()));
+  return (settings.autoSendRules || []).some((rule) => rule.enabled && message.includes(String(rule.pattern || '').toLowerCase()));
 }
 
 module.exports = {
   defaultSettings,
   ensureSettingsFile,
+  normalizeSettings,
   loadSettings,
   saveSettings,
   getToneProfile,
