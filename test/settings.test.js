@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { loadSettings, getToneProfile, shouldAutoSend } = require('../settings');
+const claude = require('../claude');
 
 test('contact-based tone settings resolve correctly', () => {
   const settings = loadSettings();
@@ -15,6 +16,10 @@ test('contact-based tone settings resolve correctly', () => {
 
   assert.equal(familyProfile.tone, 'warm and caring');
   assert.equal(workProfile.tone, 'professional and concise');
+});
+
+test('claude module loads without crashing', () => {
+  assert.equal(typeof claude.generateDraft, 'function');
 });
 
 test('auto-send rules trigger when enabled and matching', () => {

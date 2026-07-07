@@ -3,13 +3,18 @@ const { getToneProfile } = require('./settings');
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-const STYLE_PROFILE = `
+function buildStyleProfile(toneProfile = {}) {
+  const label = toneProfile.label || 'Default';
+  const tone = toneProfile.tone || 'casual and friendly';
+
+  return `
 - Tone: casual and friendly with friends, slightly more professional with colleagues, warm with family.
 - Message length: short and natural (1-4 lines) unless the topic needs detail.
 - Emojis: used moderately, especially 😂 🔥 👍 when it fits naturally.
 - Background: the user balances work, friends, and personal goals, values genuine connection, and keeps things straightforward.
-- Current contact profile: ${toneProfile.label} — ${toneProfile.tone}
+- Current contact profile: ${label} — ${tone}
 `.trim();
+}
 
 const FEW_SHOT_EXAMPLES = `
 User: Hey, free this weekend?
@@ -21,6 +26,7 @@ Harshith: Brooo that last goal was insane 🔥 What a game!
 
 async function generateDraft({ history, contactName, incomingMessage, contactId }) {
   const toneProfile = getToneProfile({ contactName, contactId });
+  const styleProfile = buildStyleProfile(toneProfile);
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return `Hey, I’m keeping it simple for now. ${incomingMessage ? 'I’ll reply once I’m set up.' : ''}`.trim();
@@ -35,7 +41,7 @@ You are drafting a WhatsApp reply for review before it is sent.
 Write the reply as if the user were texting naturally. Output only the message text.
 
 === STYLE ===
-${STYLE_PROFILE}
+${styleProfile}
 
 === EXAMPLES ===
 ${FEW_SHOT_EXAMPLES}
