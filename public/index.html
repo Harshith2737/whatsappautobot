@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WhatsApp AutoBot Dashboard</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        background: #f5f7fb;
+        color: #14213d;
+      }
+      .container {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+      }
+      .card {
+        background: white;
+        border-radius: 16px;
+        box-shadow: 0 10px 30px rgba(17, 24, 39, 0.08);
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+      h1, h2 {
+        margin: 0 0 8px;
+      }
+      .subtle {
+        color: #64748b;
+      }
+      .draft {
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 14px;
+      }
+      textarea {
+        width: 100%;
+        min-height: 84px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        margin-top: 10px;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      button {
+        border: none;
+        border-radius: 999px;
+        padding: 9px 14px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .send { background: #2563eb; color: white; }
+      .skip { background: #fef2f2; color: #b91c1c; }
+      .status {
+        font-size: 0.95rem;
+        color: #0f766e;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <h1>WhatsApp AutoBot</h1>
+        <p class="subtle">Review drafts, edit them if needed, and send only what you approve.</p>
+        <div id="status" class="status">Connecting…</div>
+      </div>
+
+      <div class="card">
+        <h2>Pending drafts</h2>
+        <div id="queue"></div>
+      </div>
+
+      <div class="card">
+        <h2>Recent activity</h2>
+        <div id="log"></div>
+      </div>
+    </div>
+
+    <script>
+      const queueEl = document.getElementById('queue');
+      const logEl = document.getElementById('log');
+      const statusEl = document.getElementById('status');
+
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/\"/g, '&quot;');
+      }
+
+      function renderQueue(items) {
+        if (!items.length) {
+          queueEl.innerHTML = '<p class="subtle">No pending drafts.</p>';
+          return;
+        }
+
+        queueEl.innerHTML = items.map((item) => `
+          <div class="draft" data-id="${item.id}">
+            <strong>${escapeHtml(item.contact_name || item.contact_id)}</strong>
+            <p class="subtle">${escapeHtml(item.incoming_message)}</p>
+            <textarea>${escapeHtml(item.draft_text)}</textarea>
+            <div class="actions">
+              <button class="send" onclick="sendDraft(${item.id})">Send</button>
+              <button class="skip" onclick="skipDraft(${item.id})">Skip</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderLog(items) {
+        if (!items.length) {
+          logEl.innerHTML = '<p class="subtle">No activity yet.</p>';
+          return;
+        }
+
+        logEl.innerHTML = items.map((item) => `
+          <div class="draft">
+            <strong>${escapeHtml(item.contact_name || item.contact_id)}</strong>
+            <p class="subtle">${escapeHtml(item.final_text || item.draft_text || '')}</p>
+            <div class="subtle">Status: ${escapeHtml(item.status)}</div>
+          </div>
+        `).join('');
+      }
+
+      async function loadAll() {
+        const [pending, log] = await Promise.all([
+          fetch('/api/drafts/pending').then((res) => res.json()),
+          fetch('/api/drafts/log').then((res) => res.json()),
+        ]);
+        renderQueue(pending);
+        renderLog(log);
+      }
+
+      async function sendDraft(id) {
+        const card = document.querySelector(`.draft[data-id="${id}"]`);
+        const text = card.querySelector('textarea').value;
+        await fetch(`/api/drafts/${id}/edit-send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        });
+        await loadAll();
+      }
+
+      async function skipDraft(id) {
+        await fetch(`/api/drafts/${id}/skip`, { method: 'POST' });
+        await loadAll();
+      }
+
+      function connectSocket() {
+        const socket = new WebSocket(`ws://${window.location.host}`);
+        socket.onopen = () => {
+          statusEl.textContent = 'Live';
+        };
+        socket.onclose = () => {
+          statusEl.textContent = 'Reconnecting…';
+          setTimeout(connectSocket, 2000);
+        };
+        socket.onmessage = () => loadAll();
+      }
+
+      loadAll();
+      connectSocket();
+    </script>
+  </body>
+</html>
