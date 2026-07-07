@@ -3,6 +3,7 @@ const qrcode = require('qrcode-terminal');
 
 const db = require('./db');
 const { generateDraft } = require('./claude');
+const { shouldAutoSend } = require('./settings');
 
 let client;
 let onNewDraftCallback = () => {};
@@ -46,8 +47,9 @@ function initWhatsApp({ onNewDraft }) {
       db.saveMessage({ contactId, contactName, direction: 'incoming', body });
 
       const history = db.getHistory(contactId, 15);
-      const draftText = await generateDraft({ history, contactName, incomingMessage: body });
+      const draftText = await generateDraft({ history, contactName, incomingMessage: body, contactId });
 
+      let shouldSendAutomatically = shouldAutoSend({ incomingMessage: body });
       const draftId = db.createDraft({
         contactId,
         contactName,
@@ -61,9 +63,16 @@ function initWhatsApp({ onNewDraft }) {
         contactName,
         incomingMessage: body,
         draftText,
+        autoSend: shouldSendAutomatically,
       });
 
-      console.log(`📝 New draft #${draftId} for ${contactName}: "${draftText}"`);
+      if (shouldSendAutomatically) {
+        await sendMessage(contactId, draftText);
+        db.resolveDraft(draftId, 'auto-sent', draftText);
+        console.log(`✨ Auto-sent draft #${draftId} for ${contactName}`);
+      } else {
+        console.log(`📝 New draft #${draftId} for ${contactName}: "${draftText}"`);
+      }
     } catch (error) {
       console.error('Error handling incoming message:', error);
     }

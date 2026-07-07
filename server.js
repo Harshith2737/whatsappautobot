@@ -6,6 +6,7 @@ const { WebSocketServer } = require('ws');
 
 const db = require('./db');
 const { initWhatsApp, sendMessage } = require('./whatsapp');
+const { loadSettings, saveSettings } = require('./settings');
 
 const app = express();
 app.use(express.json());
@@ -33,6 +34,16 @@ app.get('/api/drafts/pending', (_req, res) => {
 
 app.get('/api/drafts/log', (_req, res) => {
   res.json(db.getRecentLog());
+});
+
+app.get('/api/settings', (_req, res) => {
+  res.json(loadSettings());
+});
+
+app.post('/api/settings', (req, res) => {
+  const settings = { ...loadSettings(), ...req.body };
+  saveSettings(settings);
+  res.json(settings);
 });
 
 app.post('/api/drafts/:id/approve', async (req, res) => {

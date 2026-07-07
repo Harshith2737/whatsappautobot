@@ -1,4 +1,5 @@
 const Anthropic = require('@anthropic-ai/sdk');
+const { getToneProfile } = require('./settings');
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -7,6 +8,7 @@ const STYLE_PROFILE = `
 - Message length: short and natural (1-4 lines) unless the topic needs detail.
 - Emojis: used moderately, especially 😂 🔥 👍 when it fits naturally.
 - Background: the user balances work, friends, and personal goals, values genuine connection, and keeps things straightforward.
+- Current contact profile: ${toneProfile.label} — ${toneProfile.tone}
 `.trim();
 
 const FEW_SHOT_EXAMPLES = `
@@ -17,7 +19,9 @@ User: Did you see the match last night?
 Harshith: Brooo that last goal was insane 🔥 What a game!
 `.trim();
 
-async function generateDraft({ history, contactName, incomingMessage }) {
+async function generateDraft({ history, contactName, incomingMessage, contactId }) {
+  const toneProfile = getToneProfile({ contactName, contactId });
+
   if (!process.env.ANTHROPIC_API_KEY) {
     return `Hey, I’m keeping it simple for now. ${incomingMessage ? 'I’ll reply once I’m set up.' : ''}`.trim();
   }
